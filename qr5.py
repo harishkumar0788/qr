@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from dotenv import load_dotenv
 from telethon import TelegramClient, events
+from telethon.sessions import StringSession
 
 load_dotenv()
 
@@ -36,7 +37,11 @@ channel_links = [c for c in channel_links if c]
 if not API_ID or not API_HASH or not OWNER_ID:
     raise SystemExit("❌ Missing API_ID / API_HASH / OWNER_ID in .env")
 
-client = TelegramClient(SESSION_NAME, API_ID, API_HASH)
+SESSION_STRING = os.getenv("TG_SESSION_STRING", "")
+if not SESSION_STRING:
+    raise SystemExit("❌ Missing TG_SESSION_STRING (generate it once locally with StringSession.save())")
+
+client = TelegramClient(StringSession(SESSION_STRING), API_ID, API_HASH)
 
 formatted_links = "\n".join(
     [f"➡️ [JOIN CHANNEL {i+1}]({link})" for i, link in enumerate(channel_links)]
