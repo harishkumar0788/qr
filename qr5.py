@@ -12,34 +12,29 @@ load_dotenv()
 
 # ================= CONFIG =================
 API_ID = int(os.getenv("API_ID", "0"))
-API_HASH = os.getenv("API_HASH", "")
+API_HASH = os.getenv("API_HASH", "").strip()
 OWNER_ID = int(os.getenv("OWNER_ID", "0"))
+SESSION_STRING = os.getenv("SESSION_STRING", "").strip()
 
-SESSION_NAME = os.getenv("TG_SESSION", "session_name")
+# TWO QR FILES
+upload_qr_code1 = os.getenv("QR_FILE_1", "qr1.jpg").strip()
+upload_qr_code2 = os.getenv("QR_FILE_2", "qr2.jpg").strip()
 
-# ✅ TWO QR FILES
-upload_qr_code1 = os.getenv("QR_FILE_1", "qr1.jpg")
-upload_qr_code2 = os.getenv("QR_FILE_2", "qr2.jpg")
-
-# ✅ TWO UPI IDs
-upi_id1 = os.getenv("UPI_ID_1", "")
-upi_id2 = os.getenv("UPI_ID_2", "")
+# TWO UPI IDs
+upi_id1 = os.getenv("UPI_ID_1", "").strip()
+upi_id2 = os.getenv("UPI_ID_2", "").strip()
 
 cooldown_period = int(os.getenv("COOLDOWN_SECONDS", "600"))
-price_list_link = os.getenv("PRICE_LIST_LINK", "")
+price_list_link = os.getenv("PRICE_LIST_LINK", "").strip()
 
 channel_links = [
-    os.getenv("CHANNEL_LINK_1", ""),
-    os.getenv("CHANNEL_LINK_2", ""),
+    os.getenv("CHANNEL_LINK_1", "").strip(),
+    os.getenv("CHANNEL_LINK_2", "").strip(),
 ]
 channel_links = [c for c in channel_links if c]
 
-if not API_ID or not API_HASH or not OWNER_ID:
-    raise SystemExit("❌ Missing API_ID / API_HASH / OWNER_ID in .env")
-
-SESSION_STRING = os.getenv("TG_SESSION_STRING", "")
-if not SESSION_STRING:
-    raise SystemExit("❌ Missing TG_SESSION_STRING (generate it once locally with StringSession.save())")
+if not API_ID or not API_HASH or not OWNER_ID or not SESSION_STRING:
+    raise SystemExit("❌ Missing API_ID / API_HASH / OWNER_ID / SESSION_STRING in environment variables")
 
 client = TelegramClient(StringSession(SESSION_STRING), API_ID, API_HASH)
 
@@ -153,7 +148,6 @@ async def handler(event):
         ]
 
         if any(word in text for word in tracked_keywords):
-
             user_times = request_tracker.get(user_id, [])
             user_times = [t for t in user_times if now - t < timedelta(minutes=10)]
 
@@ -169,7 +163,6 @@ async def handler(event):
         qr_keywords = ["qr", "upi", "scan", "scanner", "qrcode", "payment", "pay", "barcode"]
 
         if any(word in text for word in qr_keywords):
-
             if user_id in last_qr_request:
                 diff = (now - last_qr_request[user_id]).total_seconds()
                 if diff < cooldown_period:
@@ -186,7 +179,7 @@ async def handler(event):
 
             sent = await client.send_file(
                 event.chat_id,
-                [qr_file1, qr_file2],  # ✅ TWO QR
+                [qr_file1, qr_file2],
                 caption=QR_MESSAGE,
                 parse_mode="md"
             )
@@ -196,7 +189,10 @@ async def handler(event):
             async def delete_qr():
                 await asyncio.sleep(cooldown_period)
                 try:
-                    await sent.delete()
+                    if isinstance(sent, list):
+                        await client.delete_messages(event.chat_id, sent)
+                    else:
+                        await sent.delete()
                 except Exception:
                     pass
                 last_qr_request.pop(user_id, None)
@@ -206,7 +202,6 @@ async def handler(event):
 
         # ===== Screenshot =====
         if event.photo or _is_image_doc(event):
-
             if user_id not in last_qr_request:
                 return
 
@@ -221,7 +216,6 @@ async def handler(event):
                 "✅ Payment Screenshot Received ✅ !\n\n⏳ Please wait while we verify."
             )
 
-            sender = await event.get_sender()
             username = getattr(sender, "username", None)
             first_name = getattr(sender, "first_name", "") or ""
             last_name = getattr(sender, "last_name", "") or ""
@@ -267,6 +261,13 @@ async def handler(event):
         logger.exception(f"Error: {e}")
 
 
-client.start()
-print("🤖 Bot running with 2 QR + 2 UPI system...")
-client.run_until_disconnected()
+async def main():
+    await client.connect()
+    if not await client.is_user_authorized():
+        raise SystemExit("❌ Invalid or expired SESSION_STRING. Generate a new one using gen_string.py")
+    print("🤖 Bot running with 2 QR + 2 UPI system...")
+    await client.run_until_disconnected()
+
+
+if __name__ == "__main__":
+    client.loop.run_until_complete(main())
